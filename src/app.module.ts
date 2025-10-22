@@ -1,6 +1,9 @@
 import { Module, Logger } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import * as oracledb from 'oracledb';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { User } from './users/user.entity';
+import { Tree } from './trees/tree.entity';
 
 // Import your feature modules
 import { AuthModule } from './auth/auth.module';
@@ -13,6 +16,21 @@ import { TreesModule } from './trees/trees.module';
     // Load environment variables globally
     ConfigModule.forRoot({
       isGlobal: true,
+    }),
+
+    // Configure TypeORM (Oracle). This provides DataSource and repositories
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: async (configService: ConfigService) => ({
+        type: 'oracle' as const,
+        username: configService.get<string>('DB_USER'),
+        password: configService.get<string>('DB_PASSWORD'),
+        connectString: `${configService.get<string>('DB_HOST')}:${configService.get<string>('DB_PORT')}/${configService.get<string>('DB_SID')}`,
+        synchronize: false,
+        logging: false,
+        entities: [User, Tree],
+      }),
     }),
 
     // App feature modules
