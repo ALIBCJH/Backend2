@@ -1,0 +1,61 @@
+import { Module, Logger } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import * as oracledb from 'oracledb';
+
+// Import your feature modules
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { PasswordResetModule } from './password-reset/password-reset.module'; // ✅ NEW
+import { TreesModule } from './trees/trees.module';
+
+@Module({
+  imports: [
+    // Load environment variables globally
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+
+    // App feature modules
+    AuthModule,
+    UsersModule,
+    PasswordResetModule,
+    TreesModule, // ✅ Include the Password Reset module here
+  ],
+
+  providers: [
+    {
+      provide: 'ORACLE_POOL',
+      inject: [ConfigService],
+      useFactory: async (configService: ConfigService) => {
+        const user = configService.get<string>('DB_USER');
+        const password = configService.get<string>('DB_PASSWORD');
+        const host = configService.get<string>('DB_HOST');
+        const port = configService.get<string>('DB_PORT');
+        const sid = configService.get<string>('DB_SID');
+
+        if (!user || !password || !host || !port || !sid) {
+          throw new Error('❌ Oracle DB credentials are missing in environment variables');
+        }
+
+        const connectString = `${host}:${port}/${sid}`;
+
+        // Create a connection pool instead of a single connection
+        const pool = await oracledb.createPool({
+          user,
+          password,
+          connectString,
+          poolMin: 2,      // minimum connections
+          poolMax: 10,     // maximum connections
+          poolIncrement: 1, // connections to open if more are needed
+          poolTimeout: 60,  // seconds a connection can be idle before closing
+        });
+
+        Logger.log(`✅ Oracle connection pool created for SID: ${sid}`);
+        return pool;
+      },
+    },
+  ],
+
+  exports: ['ORACLE_POOL'],
+})
+export class AppModule {}

@@ -1,0 +1,16 @@
+# Build Docker image only (no push)
+
+trigger:
+- main  # or your branch name
+
+pool:
+  vmImage: 'ubuntu-latest'  # Use Microsoft's hosted Ubuntu image
+
+steps:
+- task: Docker@2
+  displayName: Build Docker image only
+  inputs:
+    command: build
+    dockerfile: '**/Dockerfile'
+    tags: |
+      test
