@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Tree } from './tree.entity';
@@ -7,48 +7,86 @@ import { User } from '../users/user.entity';
 
 @Injectable()
 export class TreesService {
-	private readonly logger = new Logger(TreesService.name);
+  private readonly logger = new Logger(TreesService.name);
 
-	constructor(
-		@InjectRepository(Tree)
-		private readonly treeRepository: Repository<Tree>,
-	) {}
+  constructor(
+    @InjectRepository(Tree)
+    private readonly treeRepository: Repository<Tree>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+  ) {}
 
-	async plantTree(userId: number, dto: CreateTreeDto): Promise<Tree> {
-		const { species, latitude, longitude, dateOfPlanting, imageUrl } = dto;
+  /**
+   * 🌱 Plant a new tree for a user
+   */
+  async plantTree(userId: number, dto: CreateTreeDto): Promise<Tree> {
+    const { species, latitude, longitude, dateOfPlanting, imageUrl } = dto;
 
-		if (!latitude || !longitude) throw new BadRequestException('Latitude and longitude are required');
+    if (!latitude || !longitude) {
+      throw new BadRequestException('Latitude and longitude are required');
+    }
 
-		const tree = this.treeRepository.create({
-			user: { id: userId } as User,
-			latitude: parseFloat(latitude as any),
-			longitude: parseFloat(longitude as any),
-			species: Array.isArray(species) ? (species as string[]).join(',') : (species as string),
-			dateOfPlanting: new Date(dateOfPlanting),
-			imageUrl: imageUrl || null,
-		});
+    const tree = this.treeRepository.create({
+      user: { id: userId } as User,
+      species: Array.isArray(species) ? (species as string[]).join(',') : species,
+      latitude: parseFloat(latitude as any),
+      longitude: parseFloat(longitude as any),
+      dateOfPlanting: new Date(dateOfPlanting),
+      imageUrl: imageUrl || null,
+    });
 
-		this.logger.log(`Planting tree for user ${userId}: ${tree.species}`);
-		return this.treeRepository.save(tree);
-	}
+    this.logger.log(`🌳 Planting tree for user ${userId}: ${tree.species}`);
+    return await this.treeRepository.save(tree);
+  }
 
-	async getMyTrees(userId: number): Promise<Tree[]> {
-		return this.treeRepository.find({ where: { user: { id: userId } }, order: { dateOfPlanting: 'DESC' } });
-	}
+  /**
+   * 🌲 Get all trees planted by a specific user
+   */
+  async getMyTrees(userId: number): Promise<Tree[]> {
+    this.logger.log(`Fetching trees for user ${userId}`);
 
-	async getLeaderboard(): Promise<Array<{ userId: number; username: string; treeCount: number }>> {
-		// Aggregate tree counts per user
-		const qb = this.treeRepository.createQueryBuilder('tree')
-			.select('tree.user_id', 'userId')
-			.addSelect('COUNT(tree.id)', 'treeCount')
-			.innerJoin('users', 'u', 'u.id = tree.user_id')
-			.addSelect("u.fullname", 'username')
-			.groupBy('tree.user_id')
-			.addGroupBy('u.fullname')
-			.orderBy('treeCount', 'DESC');
+    return await this.treeRepository
+      .createQueryBuilder('tree')
+      .where('tree.user_id = :userId', { userId })
+      .orderBy('tree.dateOfPlanting', 'DESC')
+      .getMany();
+  }
 
-		const rows = await qb.getRawMany();
+  /**
+   * 🏆 Get leaderboard ranked by number of trees planted (Oracle-safe)
+   */
+  async getLeaderboard(): Promise<
+    Array<{ rank: number; userId: number; username: string; treeCount: number }>
+  > {
+    this.logger.log('Generating tree planting leaderboard...');
+    // Aggregate counts directly from the physical "trees" table to avoid
+    // Oracle identifier quoting/name mismatches which can make joins fail.
+    const countsSql = `
+      SELECT "user_id" AS "userId", COUNT("id") AS "treeCount"
+      FROM "trees"
+      WHERE "user_id" IS NOT NULL
+      GROUP BY "user_id"
+      ORDER BY "treeCount" DESC
+    `;
 
-		return rows.map(r => ({ userId: parseInt(r.USERID, 10) || parseInt(r.userId, 10), username: r.USERNAME || r.username, treeCount: parseInt(r.TREECOUNT || r.treeCount, 10) }));
-	}
+    const counts: Array<{ userId: number; treeCount: number }> = await this.treeRepository.query(countsSql);
+
+    this.logger.debug(`Leaderboard counts: ${JSON.stringify(counts)}`);
+
+    const results = [] as Array<{ rank: number; userId: number; username: string; treeCount: number }>;
+    for (let i = 0; i < counts.length; i++) {
+      const row = counts[i];
+      const userId = parseInt(row.userId as any, 10);
+      // load user via repository (respects TypeORM mapping)
+      const user = await this.userRepository.findOne({ where: { id: userId } });
+      results.push({
+        rank: i + 1,
+        userId,
+        username: user ? (user.fullname || user.email) : `user_${userId}`,
+        treeCount: parseInt((row.treeCount as any) || '0', 10),
+      });
+    }
+
+    return results;
+  }
 }

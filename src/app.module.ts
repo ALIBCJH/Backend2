@@ -4,6 +4,11 @@ import * as oracledb from 'oracledb';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './users/user.entity';
 import { Tree } from './trees/tree.entity';
+import { Group } from './groups/group.entity';
+import { GroupMembership } from './groups/group-membership.entity';
+import { AdminApplication } from './admins/admin-application.entity';
+import { GroupsModule } from './groups/groups.module';
+import { AdminsModule } from './admins/admins.module';
 
 // Import your feature modules
 import { AuthModule } from './auth/auth.module';
@@ -29,15 +34,18 @@ import { TreesModule } from './trees/trees.module';
         connectString: `${configService.get<string>('DB_HOST')}:${configService.get<string>('DB_PORT')}/${configService.get<string>('DB_SID')}`,
         synchronize: false,
         logging: false,
-        entities: [User, Tree],
+  entities: [User, Tree, Group, GroupMembership, AdminApplication],
       }),
     }),
 
-    // App feature modules
-    AuthModule,
-    UsersModule,
-    PasswordResetModule,
-    TreesModule, // ✅ Include the Password Reset module here
+  // App feature modules
+  AuthModule,
+  UsersModule,
+  PasswordResetModule,
+  TreesModule,
+  // New modules
+  GroupsModule,
+  AdminsModule,
   ],
 
   providers: [

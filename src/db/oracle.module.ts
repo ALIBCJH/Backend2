@@ -16,6 +16,9 @@ import * as oracledb from 'oracledb';
           poolMin: 1,
           poolMax: 5,
           poolIncrement: 1,
+          connectTimeout: 60000,
+          retryCount: 3,
+          retryDelay: 5000,
         });
       },
     },

@@ -16,14 +16,19 @@ async function main() {
     });
     console.log("✅ Connected!");
 
-    // Load schema.sql with absolute path
-    const schemaPath = path.join(__dirname, '../src/db/schema.sql');
+  // Load schema.sql next to this file (src/db/schema.sql)
+  const schemaPath = path.join(__dirname, 'schema.sql');
+  console.log('ℹ️ Resolved schema path:', schemaPath);
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
     console.log("📥 schema.sql contents:\n", schemaSql);
 
-    // Split into individual statements
-    const statements = schemaSql
-      .split(";")
+    // Remove block comments (/* ... */) and line comments (-- ...)
+    let cleaned = schemaSql.replace(/\/\*[\s\S]*?\*\//g, '\n');
+    cleaned = cleaned.split(/\r?\n/).map(line => line.replace(/--.*$/, '')).join('\n');
+
+    // Split into individual statements by semicolon and filter empty lines
+    const statements = cleaned
+      .split(';')
       .map(s => s.trim())
       .filter(s => s.length > 0);
 
@@ -32,8 +37,9 @@ async function main() {
         console.log(`⚡ Running: ${stmt}`);
         await connection.execute(stmt);
       } catch (err: any) {
-        // Ignore "table already exists" error
-        if (err.errorNum === 955) {
+        // Ignore "table already exists" (ORA-00955), "column already exists" (ORA-01430),
+        // and foreign-key validation failures (ORA-02298) so we can continue applying remaining statements.
+        if (err.errorNum === 955 || err.errorNum === 1430 || err.errorNum === 2298) {
           console.warn(`⚠️ Skipping: ${err.message}`);
         } else {
           throw err;

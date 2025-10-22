@@ -1,23 +1,27 @@
-# updated th node version from version 19 to 22
-FROM node:22-alpine
+# Use Node.js 18 on Debian Linux
+FROM node:18-bullseye
+
+# Install dependencies for Oracle Instant Client
+RUN apt-get update && \
+    apt-get install -y libaio1 unzip wget curl && \
+    rm -rf /var/lib/apt/lists/*
+
+# Download and install Oracle Instant Client
+RUN wget https://download.oracle.com/otn_software/linux/instantclient/219000/instantclient-basic-linux.x64-21.9.0.0.0dbru.zip && \
+    unzip instantclient-basic-linux.x64-21.9.0.0.0dbru.zip -d /opt && \
+    rm instantclient-basic-linux.x64-21.9.0.0.0dbru.zip && \
+    ln -s /opt/instantclient_21_9 /opt/instantclient
+
+ENV LD_LIBRARY_PATH=/opt/instantclient:$LD_LIBRARY_PATH
 
 WORKDIR /usr/src/app
 
-# Copy package.json and install all deps (including dev for build step)
 COPY package*.json ./
 RUN npm install
 
-# Copy the rest of the code
 COPY . .
-
-# Build with TypeScript
 RUN npm run build
+RUN npm ci --only=production
 
-# Remove devDependencies to shrink image
-RUN npm prune --omit=dev
-
-# Expose port
 EXPOSE 3000
-
-# Start the app
 CMD ["npm", "start"]
